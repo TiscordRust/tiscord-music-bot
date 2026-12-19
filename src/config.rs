@@ -43,7 +43,7 @@ impl BotConfig {
                     .ok()
                     .filter(|v| !v.trim().is_empty())
             })
-            .unwrap_or_else(|| "0.0.0.0:8095".to_string());
+            .unwrap_or_else(|| "127.0.0.1:8095".to_string());
         let admin_password = std::env::var("MUSIC_BOT_ADMIN_PASSWORD")
             .ok()
             .map(|v| v.trim().to_string())

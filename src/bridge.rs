@@ -358,38 +358,21 @@ async fn push_audio_stream(
         .map_err(|e| format!("stat cache file: {e}"))?
         .len();
 
-    let (status, start, end) = if let Some(rh) = range_header
-        && let Some(spec) = rh.strip_prefix("bytes=")
-        && let Some((a, b)) = spec.split_once('-')
-    {
-        let s = a.trim().parse::<u64>().unwrap_or(0);
-        let e = if b.trim().is_empty() {
-            file_len.saturating_sub(1)
-        } else {
-            b.trim()
-                .parse::<u64>()
-                .unwrap_or(file_len.saturating_sub(1))
-                .min(file_len.saturating_sub(1))
-        };
-        if s <= e && s < file_len {
-            (206u16, s, e)
-        } else {
-            (200u16, 0, file_len.saturating_sub(1))
-        }
-    } else {
-        (200u16, 0, file_len.saturating_sub(1))
+    let (status, start, end) = match range_header.and_then(|r| byte_range(r, file_len)) {
+        Some((start, end)) => (206u16, start, end),
+        None => (200u16, 0, file_len.saturating_sub(1)),
     };
 
     let length = if file_len == 0 { 0 } else { end - start + 1 };
     file.seek(std::io::SeekFrom::Start(start))
         .await
         .map_err(|e| format!("seek cache file: {e}"))?;
-    let mut buf = vec![0u8; length as usize];
-    if length > 0 {
-        file.read_exact(&mut buf)
-            .await
-            .map_err(|e| format!("read cache file: {e}"))?;
-    }
+    let chunks = futures_util::stream::try_unfold(file.take(length), |mut file| async move {
+        let mut buf = vec![0u8; 64 * 1024];
+        let n = file.read(&mut buf).await?;
+        buf.truncate(n);
+        Ok::<_, std::io::Error>((n > 0).then_some((buf, file)))
+    });
 
     let mut req = client
         .post(&url)
@@ -405,7 +388,7 @@ async fn push_audio_stream(
         );
     }
     let resp = req
-        .body(buf)
+        .body(reqwest::Body::wrap_stream(chunks))
         .send()
         .await
         .map_err(|e| format!("upload stream: {e}"))?;
@@ -413,4 +396,30 @@ async fn push_audio_stream(
         return Err(format!("stream upload HTTP {}", resp.status().as_u16()));
     }
     Ok(())
+}
+
+/// Ignore unsupported or malformed Range headers and serve the full representation.
+fn byte_range(header: &str, len: u64) -> Option<(u64, u64)> {
+    let last = len.checked_sub(1)?;
+    let (a, b) = header.strip_prefix("bytes=")?.split_once('-')?;
+    if a.is_empty() {
+        let n = b.parse::<u64>().ok()?;
+        return (n > 0).then_some((len.saturating_sub(n), last));
+    }
+    let start = a.parse::<u64>().ok()?;
+    let end = if b.is_empty() {
+        last
+    } else {
+        b.parse::<u64>().ok()?.min(last)
+    };
+    (start <= end).then_some((start, end))
+}
+
+#[test]
+fn single_range_requests() {
+    assert_eq!(byte_range("bytes=2-5", 10), Some((2, 5)));
+    assert_eq!(byte_range("bytes=4-", 10), Some((4, 9)));
+    assert_eq!(byte_range("bytes=-3", 10), Some((7, 9)));
+    assert_eq!(byte_range("bytes=1-3,5-6", 10), None);
+    assert_eq!(byte_range("bytes=0-", 0), None);
 }

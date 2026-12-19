@@ -1027,6 +1027,8 @@ impl BotEngine {
         let decorate = |t: &QueueTrack| -> Value {
             let mut v = serde_json::to_value(t).unwrap_or(Value::Null);
             if let Some(obj) = v.as_object_mut() {
+                obj.remove("cached_file");
+                obj.remove("resolved_url");
                 obj.insert(
                     "stream_url".into(),
                     json!(format!("/api/guilds/{}/music/stream/{}", t.guild_id, t.id)),
@@ -1314,8 +1316,9 @@ impl BotEngine {
         if start_idx >= queue.len() {
             return Ok(());
         }
-        let ordered = interleave_fair_queue(&queue[start_idx..]);
-        for (i, t) in ordered.iter().enumerate() {
+        // Include the current song in the first round so its requester goes last next.
+        let ordered = interleave_fair_queue(&queue);
+        for (i, t) in ordered.iter().skip(start_idx).enumerate() {
             sqlx::query("UPDATE music_queue SET position = ? WHERE id = ?")
                 .bind((start_idx + i) as i64)
                 .bind(&t.id)
@@ -1541,12 +1544,16 @@ impl BotEngine {
                         groups.push(tracks);
                     }
                 }
+                let artists_used = groups.len();
                 let mixed = interleave_artist_tracks(groups, total, shuffle);
                 if mixed.is_empty() {
                     return Err(ApiError::BadRequest("no tracks found for selected artists"));
                 }
-                self.enqueue_drafts(guild_id, &actor, role, mixed, None)
-                    .await
+                let mut res = self
+                    .enqueue_drafts(guild_id, &actor, role, mixed, None, false)
+                    .await?;
+                res["artists_used"] = json!(artists_used);
+                Ok(res)
             }
             "enqueue" => {
                 let mut tracks_to_add = Vec::new();
@@ -1612,8 +1619,15 @@ impl BotEngine {
                 if tracks_to_add.is_empty() {
                     return Err(ApiError::BadRequest("no playable tracks found"));
                 }
-                self.enqueue_drafts(guild_id, &actor, role, tracks_to_add, pl_name)
-                    .await
+                self.enqueue_drafts(
+                    guild_id,
+                    &actor,
+                    role,
+                    tracks_to_add,
+                    pl_name,
+                    payload["play_next"].as_bool().unwrap_or(false),
+                )
+                .await
             }
             "clear_queue" => {
                 if !role.is_dj() {
@@ -1728,9 +1742,10 @@ impl BotEngine {
                     .as_str()
                     .ok_or(ApiError::BadRequest("missing playlist_id"))?;
                 let items: Vec<MusicPlaylistItem> = sqlx::query_as(
-                    "SELECT * FROM music_playlist_items WHERE playlist_id = ? ORDER BY position ASC",
+                    "SELECT i.* FROM music_playlist_items i JOIN music_playlists p ON p.id=i.playlist_id WHERE i.playlist_id=? AND p.guild_id=? ORDER BY i.position ASC",
                 )
                 .bind(pid)
+                .bind(guild_id)
                 .fetch_all(&self.db)
                 .await?;
                 if items.is_empty() {
@@ -1748,7 +1763,7 @@ impl BotEngine {
                         thumbnail_url: it.thumbnail_url,
                     })
                     .collect();
-                self.enqueue_drafts(guild_id, &actor, role, drafts, None)
+                self.enqueue_drafts(guild_id, &actor, role, drafts, None, false)
                     .await
             }
             _ => Err(ApiError::BadRequest("unknown music RPC op")),
@@ -1762,6 +1777,7 @@ impl BotEngine {
         role: MusicRole,
         drafts: Vec<TrackDraft>,
         playlist_name: Option<String>,
+        play_next: bool,
     ) -> ApiResult<Value> {
         let st = self.ensure_settings(guild_id).await?;
         let existing = self.load_queue(guild_id).await?;
@@ -1810,8 +1826,18 @@ impl BotEngine {
             ));
         }
         let start_idx = if st.current_track_id.is_some() { 1 } else { 0 };
-        if st.queue_mode == "fair" {
-            let _ = self.apply_fair_queue(guild_id, start_idx).await;
+        if play_next && !existing.is_empty() {
+            let mut queue = self.load_queue(guild_id).await?;
+            queue[start_idx..].rotate_right(added);
+            for (i, t) in queue.iter().enumerate() {
+                sqlx::query("UPDATE music_queue SET position=? WHERE id=?")
+                    .bind(i as i64)
+                    .bind(&t.id)
+                    .execute(&self.db)
+                    .await?;
+            }
+        } else if st.queue_mode == "fair" {
+            self.apply_fair_queue(guild_id, start_idx).await?;
         }
         let cur_is_auto = st
             .current_track_id
@@ -1843,7 +1869,9 @@ impl BotEngine {
         let state = self
             .build_state_payload(guild_id, Some(role), actor.listeners)
             .await?;
-        Ok(json!({ "added": added, "playlist_name": playlist_name, "state": state }))
+        Ok(
+            json!({ "added": added, "added_count":added, "playlist_name": playlist_name, "state": state }),
+        )
     }
 
     async fn handle_control(
@@ -2249,7 +2277,7 @@ impl BotEngine {
         &self,
         guild_id: &str,
         actor: &ActorInfo,
-        role: MusicRole,
+        _role: MusicRole,
         b: &Value,
     ) -> ApiResult<Value> {
         let name = b["name"].as_str().unwrap_or("").trim();
@@ -2325,6 +2353,7 @@ impl BotEngine {
         .bind(ts)
         .execute(&self.db)
         .await?;
+        let item_count = items.len().min(MAX_PLAYLIST_IMPORT);
         for (i, d) in items.into_iter().take(MAX_PLAYLIST_IMPORT).enumerate() {
             sqlx::query(
                 "INSERT INTO music_playlist_items (id, playlist_id, position, title, artist, duration_ms, source, source_url, resolved_query, thumbnail_url, created_at)
@@ -2345,8 +2374,7 @@ impl BotEngine {
             .await?;
         }
         self.push_state(guild_id).await;
-        self.build_state_payload(guild_id, Some(role), actor.listeners)
-            .await
+        Ok(json!({"id":pid,"item_count":item_count}))
     }
 
     pub async fn list_guilds_summary(&self) -> Vec<Value> {
