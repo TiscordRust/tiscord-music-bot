@@ -1,6 +1,6 @@
 services:
   music-bot:
-    image: ghcr.io/matindehghanian/tiscord-music-bot:main
+    image: ghcr.io/tiscordrust/tiscord-music-bot:main
     build:
       context: .
       dockerfile: Dockerfile
@@ -28,7 +28,7 @@ services:
 
   ytdlp-sidecar:
     profiles: ["youtube"]
-    image: ghcr.io/matindehghanian/tiscord-ytdlp-sidecar:main
+    image: ghcr.io/tiscordrust/tiscord-ytdlp-sidecar:main
     build:
       context: ./sidecar
       dockerfile: Dockerfile

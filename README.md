@@ -1,6 +1,6 @@
 # tiscord-music-bot
 
-Standalone music player bot service for [Tiscord](https://github.com/MatinDehghanian/Tiscord).
+Standalone music player bot service for [Tiscord](https://github.com/TiscordRust/server).
 
 Runs completely outside the Tiscord server process (even on a different VPS or behind NAT — zero inbound ports required on the bot host). It connects outbound to Tiscord over a Bot-authenticated WebSocket bridge (`/api/bots/music-bridge`), handles search, queues, playlists, FairQueue, artist radio, prefetching, caching, YouTube/SoundCloud/Spotify resolution, and streams audio back to Tiscord over HTTP with full `Range` / `206` support.
 
