@@ -1,0 +1,49 @@
+services:
+  music-bot:
+    image: ghcr.io/matindehghanian/tiscord-music-bot:main
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MUSIC_BOT_DATA_DIR: /data
+      MUSIC_BOT_ADMIN_ADDR: 0.0.0.0:8095
+      # Optional: auto-wired when you run with `--profile youtube`
+      # TISCORD_YTDLP_SIDECAR_URL: http://ytdlp-sidecar:8096
+    ports:
+      - "${MUSIC_BOT_ADMIN_PORT:-8095}:8095"
+    volumes:
+      - music-bot-data:/data
+
+  # Optional YouTube extraction stack (yt-dlp + bgutil PO-Token provider).
+  # Enable with: docker compose --profile youtube up -d
+  bgutil:
+    profiles: ["youtube"]
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
+    restart: unless-stopped
+    expose:
+      - "4416"
+
+  ytdlp-sidecar:
+    profiles: ["youtube"]
+    image: ghcr.io/matindehghanian/tiscord-ytdlp-sidecar:main
+    build:
+      context: ./sidecar
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - bgutil
+    environment:
+      BGUTIL_BASE_URL: http://bgutil:4416
+      SIDECAR_PORT: "8096"
+      # Optional: set a shared secret and match TISCORD_YTDLP_SIDECAR_TOKEN
+      SIDECAR_TOKEN: ${TISCORD_YTDLP_SIDECAR_TOKEN:-}
+      # Optional: outbound proxy (http://, https://, socks5://)
+      OUTBOUND_PROXY_URL: ${TISCORD_MUSIC_PROXY:-}
+    expose:
+      - "8096"
+
+volumes:
+  music-bot-data:
