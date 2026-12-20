@@ -1,8 +1,12 @@
-# tiscord-music-bot
+# Tiscord Music Bot
+
+[English guide](https://tiscordrust.github.io/#/en/music) · [راهنمای فارسی](https://tiscordrust.github.io/#/fa/music) · [All projects](https://github.com/TiscordRust)
 
 Standalone music player bot service for [Tiscord](https://github.com/TiscordRust/server).
 
 Runs completely outside the Tiscord server process (even on a different VPS or behind NAT — zero inbound ports required on the bot host). It connects outbound to Tiscord over a Bot-authenticated WebSocket bridge (`/api/bots/music-bridge`), handles search, queues, playlists, FairQueue, artist radio, prefetching, caching, YouTube/SoundCloud/Spotify resolution, and streams audio back to Tiscord over HTTP with full `Range` / `206` support.
+
+![Bot console connected to a local test community](https://raw.githubusercontent.com/TiscordRust/docs/main/screenshots/music-console.png)
 
 ## Features
 
@@ -16,7 +20,7 @@ Runs completely outside the Tiscord server process (even on a different VPS or b
 
 ## Quick Start (Docker Compose)
 
-1. In Tiscord, go to **Bot Apps → Bots & Apps → My Bot Accounts**, create a bot account, copy its **Bot Token** (`tbot_...`), and invite it to your server.
+1. In Tiscord, go to **Bot Apps → Bots & Apps → My Bot Accounts**, create a bot account, copy its **Bot Token** (`tbot_...`), and invite it to a non-encrypted community.
 2. Configure `.env`:
    ```bash
    cp .env.example .env
@@ -49,6 +53,16 @@ Runs completely outside the Tiscord server process (even on a different VPS or b
 4. برای تنظیم پروکسی، استخر کوکی یوتوب، تست دیباگ یوتوب و مدیریت کش وارد پنل مدیریت ربات در `http://localhost:8095` شوید.
 
 Set `TISCORD_YTDLP_SIDECAR_URL=http://ytdlp-sidecar:8096` in .env before starting the YouTube profile. The admin port is published on loopback only. For remote administration use an SSH tunnel.
+
+## Verify the connection
+
+Open the console locally at http://127.0.0.1:8095 and check for **Connected** and the expected guild count. On a remote host use an SSH tunnel, replacing the example login below.
+
+~~~sh
+ssh -N -L 8095:127.0.0.1:8095 user@bot.example.org
+~~~
+
+Set TISCORD_URL to the Core HTTPS origin without /api. If the bridge keeps reconnecting, check the bot invitation and WebSocket upgrades at /api/bots/music-bridge. After token rotation update .env and recreate the container. Store the database and provider credentials separately from the Core backup.
 
 ## Local Development
 
