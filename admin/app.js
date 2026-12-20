@@ -192,7 +192,7 @@
     brStrip.append(
       pill(br.connected ? "Online" : "Disconnected", br.connected ? "ok" : "bad"),
       pill("URL: " + (br.tiscord_url || "unset"), "mono"),
-      pill("Guilds: " + ((br.active_guilds || []).length), "info"),
+      pill("Linked players: " + ((br.active_guilds || []).length), "info"),
       ...(br.reconnect_attempts ? [pill("Retries: " + br.reconnect_attempts, "warn")] : []),
     );
     brCard.append(brStrip);

@@ -99,6 +99,7 @@ pub fn spawn_bridge(cfg: BotConfig, engine: BotEngine, handle: BridgeHandle) {
                     tracing::warn!(attempt, err = %e, "music bridge connection failed");
                     let mut st = handle.status.write().await;
                     st.connected = false;
+                    st.active_guilds.clear();
                     st.connected_since = None;
                     st.last_error = Some(e);
                     st.reconnect_attempts = attempt;
@@ -212,6 +213,7 @@ async fn run_once(
                     continue;
                 };
                 match v["type"].as_str() {
+                    // The server also sends an updated snapshot on link and unlink.
                     Some("music_bridge.ready") => {
                         let mut st = handle.status.write().await;
                         st.bot_id = v["bot_id"].as_str().map(String::from);
@@ -305,6 +307,7 @@ async fn run_once(
     writer_task.abort();
     let mut st = handle.status.write().await;
     st.connected = false;
+    st.active_guilds.clear();
     st.connected_since = None;
     Ok(())
 }
