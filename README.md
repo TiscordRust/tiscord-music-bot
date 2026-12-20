@@ -10,7 +10,7 @@ Runs completely outside the Tiscord server process (even on a different VPS or b
 
 ## Features
 
-- **Discord-style Bot Token auth** (`tbot_<id>.<secret>`) — invite to any non-encrypted Tiscord server.
+- **Discord-style Bot Token auth** (`tbot_<id>.<secret>`) — link a player without joining chat or receiving guild keys.
 - **Outbound WebSocket bridge** — works behind NAT/firewalls with automatic exponential-backoff reconnect.
 - **Full Music Engine** — YouTube, YouTube Music, SoundCloud, Spotify (API + embed + oEmbed fallback), FairQueue, playlists, artist radio, prefetching (up to 6 tracks), and bounded LRU audio cache.
 - **Multi-cookie YouTube failover pool** + **PO-Token probe** + **SoundCloud fallback**.
@@ -20,7 +20,7 @@ Runs completely outside the Tiscord server process (even on a different VPS or b
 
 ## Quick Start (Docker Compose)
 
-1. In Tiscord, go to **Bot Apps → Bots & Apps → My Bot Accounts**, create a bot account, copy its **Bot Token** (`tbot_...`), and invite it to a non-encrypted community.
+1. In Tiscord, go to **Bot Apps → Bots & Apps → My Bot Accounts**, create a bot account, copy its **Bot Token** (`tbot_...`), and click **Link music only** as a server manager. Use **Disconnect player** to revoke the link. Existing installations must link once after the encryption upgrade. The service receives music searches, requester details, queue data and audio, never message or voice keys.
 2. Configure `.env`:
    ```bash
    cp .env.example .env
@@ -40,7 +40,7 @@ Runs completely outside the Tiscord server process (even on a different VPS or b
 
 ربات موزیک مستقل برای **Tiscord** که کاملاً خارج از سرور اصلی اجرا می‌شود و بدون نیاز به باز کردن هیچ پورت ورودی (حتی پشت NAT یا روی یک سرور خارج از کشور) با **Bot Token** به سرور متصل می‌شود.
 
-1. در Tiscord به مسیر **Bot Apps → Bots & Apps → My Bot Accounts** بروید، یک ربات بسازید، توکن (`tbot_...`) را کپی کنید و ربات را به سرور خود دعوت کنید.
+1. در Tiscord به مسیر **Bot Apps → Bots & Apps → My Bot Accounts** بروید، یک ربات بسازید، توکن (`tbot_...`) را کپی کنید و با مجوز مدیریت سرور گزینهٔ **Link music only** را بزنید. برای قطع اتصال از **Disconnect player** استفاده کنید. سرور و ربات به جست‌وجو، مشخصات درخواست‌کننده، صف و صدای موسیقی دسترسی دارند. کلیدهای چت و تماس به ربات داده نمی‌شوند.
 2. فایل `.env.example` را به `.env` کپی کرده و مقادیر `TISCORD_URL`، `TISCORD_BOT_TOKEN` و `MUSIC_BOT_ADMIN_PASSWORD` را پر کنید.
 3. سرویس را بالا بیاورید:
    ```bash
@@ -62,7 +62,7 @@ Open the console locally at http://127.0.0.1:8095 and check for **Connected** an
 ssh -N -L 8095:127.0.0.1:8095 user@bot.example.org
 ~~~
 
-Set TISCORD_URL to the Core HTTPS origin without /api. If the bridge keeps reconnecting, check the bot invitation and WebSocket upgrades at /api/bots/music-bridge. After token rotation update .env and recreate the container. Store the database and provider credentials separately from the Core backup.
+Set TISCORD_URL to the Core HTTPS origin without /api. If the bridge keeps reconnecting, check the music link and WebSocket upgrades at /api/bots/music-bridge. After token rotation update .env and recreate the container. Store the database and provider credentials separately from the Core backup.
 
 ## Local Development
 

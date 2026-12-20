@@ -5,7 +5,7 @@ on:
     branches: ["main"]
     tags: ["v*"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "dev"]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,13 @@ permissions:
   packages: write
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
   music-bot:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -52,6 +58,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=music-bot
 
   ytdlp-sidecar:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
